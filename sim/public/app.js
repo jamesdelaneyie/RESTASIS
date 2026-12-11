@@ -11,6 +11,7 @@
  * Strips 12..17 = perimeter struts (fixed)
  */
 import { Application, Container, Graphics, Text } from '/pixi/pixi.mjs';
+import { startShow } from '/show.js';
 
 const LED_STRIPS = 18;
 const LEDS_PER_STRIP = 70;
@@ -72,10 +73,18 @@ function layout() {
   strutTubes.length = 0;
   motors.length = 0;
 
+  const pad = 20;
+  /* Keep a ±60° swing, the tube glow, and the hanging bottom arms inside the stage. */
+  const halfW = 1.9;
+  const above = 1.2;
+  const below = 2.15;
+  const R = Math.max(
+    8,
+    Math.min((w - pad * 2) / (halfW * 2), (h - pad * 2) / (above + below)),
+  );
   const cx = w * 0.5;
-  const cy = h * 0.52;
-  const R = Math.min(w, h) * 0.4;
-  tubeW = Math.max(5, R * 0.028);
+  const cy = pad + above * R + Math.max(0, (h - pad * 2 - (above + below) * R) / 2);
+  tubeW = Math.max(3, R * 0.028);
 
   /** Pointy-top hexagon (vertex at 12 o’clock), as in the install photos. */
   const verts = [];
@@ -242,11 +251,13 @@ let latest = {
 
 function applyFrame(frame) {
   latest.t = frame.t;
-  if (Array.isArray(frame.leds) && frame.leds.length >= LEDS_PER_STRIP * 3) {
-    for (let i = 0; i < LEDS_PER_STRIP * 3; i++) latest.leds[i] = frame.leds[i] & 255;
+  const leds = frame.leds;
+  if (leds && leds.length >= LEDS_PER_STRIP * 3) {
+    for (let i = 0; i < LEDS_PER_STRIP * 3; i++) latest.leds[i] = leds[i] & 255;
   }
-  if (Array.isArray(frame.motors) && frame.motors.length >= MOTOR_COUNT) {
-    for (let i = 0; i < MOTOR_COUNT; i++) latest.motors[i] = frame.motors[i];
+  const angles = frame.motors;
+  if (angles && angles.length >= MOTOR_COUNT) {
+    for (let i = 0; i < MOTOR_COUNT; i++) latest.motors[i] = angles[i];
   }
   clockEl.textContent = `t=${Math.round(frame.t / 1000)}s`;
 }
@@ -272,26 +283,54 @@ function paint() {
 
 app.ticker.add(paint);
 
+/* Prefer C++ frames while they are arriving. Otherwise the in-page show runs,
+ * which is what the hosted preview needs when the socket is blocked. */
+let liveUntil = 0;
+
+function noteLive(frame) {
+  if (!frame || !frame.leds || frame.leds.length < LEDS_PER_STRIP * 3) return;
+  liveUntil = performance.now() + 1500;
+  statusEl.textContent = 'live';
+  statusEl.dataset.live = '1';
+  applyFrame(frame);
+}
+
+startShow((frame) => {
+  if (performance.now() < liveUntil) return;
+  statusEl.textContent = 'show';
+  statusEl.dataset.live = '1';
+  applyFrame(frame);
+});
+
 function connect() {
   const proto = location.protocol === 'https:' ? 'wss' : 'ws';
-  const ws = new WebSocket(`${proto}://${location.host}/frames`);
-  ws.onopen = () => {
-    statusEl.textContent = 'live';
-    statusEl.dataset.live = '1';
-  };
-  ws.onclose = () => {
-    statusEl.textContent = 'reconnecting…';
-    statusEl.dataset.live = '0';
-    setTimeout(connect, 1000);
-  };
-  ws.onerror = () => ws.close();
+  let ws;
+  try {
+    ws = new WebSocket(`${proto}://${location.host}/frames`);
+  } catch (_) {
+    return;
+  }
   ws.onmessage = (ev) => {
     try {
-      applyFrame(JSON.parse(ev.data));
+      noteLive(JSON.parse(ev.data));
     } catch (_) {
       /* ignore malformed */
     }
   };
+  ws.onerror = () => ws.close();
+  ws.onclose = () => setTimeout(connect, 2000);
+}
+
+async function pollFrame() {
+  if (performance.now() < liveUntil) return;
+  try {
+    const res = await fetch('/frame', { cache: 'no-store' });
+    if (!res.ok) return;
+    noteLive(await res.json());
+  } catch (_) {
+    /* show keeps running */
+  }
 }
 
 connect();
+setInterval(pollFrame, 100);

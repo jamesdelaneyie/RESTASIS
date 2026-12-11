@@ -18,6 +18,15 @@ const app = express();
 app.use(express.static(path.join(__dirname, 'public')));
 app.use('/pixi', express.static(path.join(__dirname, 'node_modules/pixi.js/dist')));
 
+/* HTTP twin of the socket, for hosts that serve the page but drop upgrades. */
+app.get('/frame', (_req, res) => {
+  if (!latest) {
+    res.status(204).end();
+    return;
+  }
+  res.type('application/json').send(latest);
+});
+
 const server = http.createServer(app);
 const wss = new WebSocketServer({ server, path: '/frames' });
 

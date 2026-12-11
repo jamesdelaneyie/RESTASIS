@@ -11,6 +11,7 @@
 html, body {
   margin: 0;
   height: 100%;
+  overflow: hidden;
   background:
     radial-gradient(900px 600px at 50% 40%, #15241c 0%, transparent 55%),
     linear-gradient(180deg, #0a100e 0%, #070b09 100%);
@@ -45,4 +46,7 @@ html, body {
 #stage {
   position: absolute;
   inset: 4.5rem 0 0 0;
+  overflow: hidden;
 }
+
+#stage canvas { display: block; }
