@@ -4,7 +4,7 @@
   "version": "0.1.0",
   "description": "PIXI.js viewer for STAEXE LED + motor choreography",
   "scripts": {
-    "prestart": "make",
+    "prestart": "make || echo 'staexe-sim build skipped; browser show still runs'",
     "start": "node server.js",
     "build:cpp": "make"
   },
