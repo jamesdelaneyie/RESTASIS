@@ -4,9 +4,10 @@
  * the frame socket is down (hosted preview).
  *
  * One solid color is mirrored across every tube. Motors swing ±30° or ±60°
- * and back; motors 2 and 11 (indexes 1 and 10) stay at rest.
+ * and back. Pairs open in opposite directions, so arms 2 and 6 move on
+ * their own instead of staying parked or copying a neighbor.
  */
-const BRIGHTNESS = 60;
+const BRIGHTNESS = 255;
 const LEDS_PER_STRIP = 70;
 const MOTOR_COUNT = 12;
 const INTERVAL_MS = 10000;
@@ -80,14 +81,14 @@ export function startShow(onFrame) {
     const sign = direction === 1 ? -1 : 1;
     beginMove(
       [
-        sign * d, 0, sign * d, sign * d,
-        -sign * d, -sign * d, -sign * d, sign * d,
-        -sign * d, sign * d, 0, -sign * d,
+        sign * d, -sign * d, sign * d, sign * d,
+        -sign * d, sign * d, -sign * d, sign * d,
+        -sign * d, sign * d, sign * d, -sign * d,
       ],
       now,
     );
     direction = direction === 1 ? 0 : 1;
-    const color = PALETTE[randInt(11)];
+    const color = PALETTE[1 + randInt(10)];
     fill(color[0], color[1], color[2]);
   }
 

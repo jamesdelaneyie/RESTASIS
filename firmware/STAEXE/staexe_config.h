@@ -18,13 +18,15 @@
  *   12 motors in pairs at the 6 vertices
  *   strips 0..11  — LED tubes on motor arms; rest (0°) hangs straight down
  *   strips 12..17 — fixed tubes on outer hexagon struts
- * Festival hex.ino moves ±30° or ±60°; motors 2 and 11 stay at 0°.
+ * Festival hex.ino moves ±30° or ±60°. Every motor swings; pairs at a
+ * vertex open in opposite directions so none of the twelve arms stay parked.
  * Firmware still mirrors one 70-pixel buffer across all strips.
  */
 
-/* Caps brightness on-device; sim mirrors the same value for WYSIWYG */
+/* Full WS2812 channel. The preview paints this value directly, so 255 is
+ * as bright as the page can show. */
 #ifndef STAEXE_MAX_BRIGHTNESS
-#define STAEXE_MAX_BRIGHTNESS 60
+#define STAEXE_MAX_BRIGHTNESS 255
 #endif
 
 /* Choreography cadence (ms) — LEDs and motors share this pulse */

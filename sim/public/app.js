@@ -224,10 +224,10 @@ function paintTube(g, x0, y0, x1, y1, width, r, gv, b) {
   g.clear();
   const lit = r | gv | b;
   const color = lit ? (r << 16) | (gv << 8) | b : 0x1c2822;
-  const glow = lit ? 0.35 : 0.08;
+  const glow = lit ? 1 : 0.08;
   const coreA = lit ? 1 : 0.55;
   g.moveTo(x0, y0).lineTo(x1, y1).stroke({
-    width: width * 2.4,
+    width: width * 5,
     color,
     alpha: glow,
     cap: 'round',

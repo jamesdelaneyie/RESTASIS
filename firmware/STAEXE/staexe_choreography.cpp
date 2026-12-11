@@ -61,31 +61,31 @@ void choreography_loop(unsigned long now_ms) {
     previous_motor_ms = now_ms;
 
     if (motor_direction == 1) {
-      /* Festival hex.ino: random(0, 2) → only 30° or 60°, never 90/120. */
+      /* Festival hex.ino: random(0, 2) → only 30° or 60°, never 90/120.
+       * The old call parked motors 2 and 11 at 0°, and motor 6 copied motor 5,
+       * so those arms looked stuck. Each pair now opens in opposite directions. */
       int choice = (int)random(0, 2);
       degrees_to_move = k_move_choices[choice];
       const float d = (float)degrees_to_move;
-      /* Same pattern as festival hex.ino:
-       *   controllerA.rotate(-d, 0, -d, -d, d, d, d, -d, d, -d, 0, d);
-       * Motors 2 and 11 (0-based indices 1 and 10) stay put. */
       motors_rotate(
-          -d, 0, -d, -d,
-           d,  d,  d, -d,
-           d, -d,  0,  d);
+          -d,  d, -d, -d,
+           d, -d,  d, -d,
+           d, -d, -d,  d);
       motor_direction = 0;
     } else {
       const float d = (float)degrees_to_move;
       motors_rotate(
-           d, 0,  d,  d,
-          -d, -d, -d,  d,
-          -d,  d,  0, -d);
+           d, -d,  d,  d,
+          -d,  d, -d,  d,
+          -d,  d,  d, -d);
       motor_direction = 1;
     }
   }
 
   if (now_ms - previous_led_ms >= (unsigned long)STAEXE_LED_INTERVAL_MS) {
     previous_led_ms = now_ms;
-    apply_palette((int)random(0, 11));
+    /* 1..10 only: index 0 is black, and the show stays at full channel. */
+    apply_palette((int)random(1, 11));
     display_show();
   }
 }
