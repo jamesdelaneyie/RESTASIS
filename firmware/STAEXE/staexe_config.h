@@ -18,8 +18,8 @@
  *   12 motors in pairs at the 6 vertices
  *   strips 0..11  — LED tubes on motor arms; rest (0°) hangs straight down
  *   strips 12..17 — fixed tubes on outer hexagon struts
- * Festival hex.ino moves ±30° or ±60°. Every motor swings; pairs at a
- * vertex open in opposite directions so none of the twelve arms stay parked.
+ * Every arm sweeps continuously. Arms 2 and 6 have their own amplitude
+ * and phase so they cannot park or copy the arm beside them.
  * Firmware still mirrors one 70-pixel buffer across all strips.
  */
 

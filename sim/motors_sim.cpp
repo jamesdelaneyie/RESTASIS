@@ -57,6 +57,16 @@ void motors_rotate(
   g_moving = 0;
 }
 
+void motors_set_absolute(const float *deg) {
+  for (int i = 0; i < STAEXE_MOTOR_COUNT; i++) {
+    staexe_motor_degrees[i] = deg[i];
+    g_motor_start[i] = deg[i];
+    g_motor_target[i] = deg[i];
+  }
+  g_moving = 0;
+  g_pending_move = 0;
+}
+
 void motors_update(unsigned long now_ms) {
   if (g_pending_move) {
     g_move_start_ms = now_ms;
