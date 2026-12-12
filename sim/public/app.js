@@ -147,7 +147,7 @@ function layout() {
     const y1 = a.y + iy + (b.y - a.y) * t1;
     const g = new Graphics();
     strutLedLayer.addChild(g);
-    strutTubes[i] = { g, x0, y0, x1, y1 };
+    strutTubes[i] = { g, x0, y0, x1, y1, strip: 12 + i };
   }
 
   /*
@@ -155,7 +155,7 @@ function layout() {
    * straight down. Choreography then adds ±30°/±60° from that.
    */
   const bodyR = Math.max(7, R * 0.028);
-  const pairSpread = Math.max(10, R * 0.045);
+  const pairSpread = Math.max(16, R * 0.11);
   const armLen = R * 0.88;
   const tubeStart = bodyR * 1.3;
   const tubeEnd = armLen * 0.96;
@@ -215,29 +215,43 @@ function layout() {
         tubeStart,
         tubeEnd,
         tubeW,
+        strip: mIndex,
       };
     }
   }
 }
 
-function paintTube(g, x0, y0, x1, y1, width, r, gv, b) {
+function ledAt(leds, strip, pixel) {
+  const i = (pixel + strip * 9) % LEDS_PER_STRIP;
+  return (leds[i * 3] << 16) | (leds[i * 3 + 1] << 8) | leds[i * 3 + 2];
+}
+
+/** Draw the 70-pixel buffer along a tube so a chase is visible. */
+function paintPattern(g, x0, y0, x1, y1, width, leds, strip) {
   g.clear();
-  const lit = r | gv | b;
-  const color = lit ? (r << 16) | (gv << 8) | b : 0x1c2822;
-  const glow = lit ? 1 : 0.08;
-  const coreA = lit ? 1 : 0.55;
-  g.moveTo(x0, y0).lineTo(x1, y1).stroke({
-    width: width * 5,
-    color,
-    alpha: glow,
-    cap: 'round',
-  });
-  g.moveTo(x0, y0).lineTo(x1, y1).stroke({
-    width,
-    color,
-    alpha: coreA,
-    cap: 'round',
-  });
+  const steps = 24;
+  for (let s = 0; s < steps; s++) {
+    const t0 = s / steps;
+    const t1 = (s + 1) / steps;
+    const pixel = Math.min(LEDS_PER_STRIP - 1, Math.floor(((s + 0.5) / steps) * LEDS_PER_STRIP));
+    const color = ledAt(leds, strip, pixel);
+    const ax = x0 + (x1 - x0) * t0;
+    const ay = y0 + (y1 - y0) * t0;
+    const bx = x0 + (x1 - x0) * t1;
+    const by = y0 + (y1 - y0) * t1;
+    g.moveTo(ax, ay).lineTo(bx, by).stroke({
+      width: width * 2.6,
+      color,
+      alpha: 0.9,
+      cap: 'butt',
+    });
+    g.moveTo(ax, ay).lineTo(bx, by).stroke({
+      width,
+      color,
+      alpha: 1,
+      cap: 'butt',
+    });
+  }
 }
 
 layout();
@@ -263,21 +277,17 @@ function applyFrame(frame) {
 }
 
 function paint() {
-  const r = latest.leds[0];
-  const g = latest.leds[1];
-  const b = latest.leds[2];
-
   for (let i = 0; i < strutTubes.length; i++) {
     const t = strutTubes[i];
     if (!t) continue;
-    paintTube(t.g, t.x0, t.y0, t.x1, t.y1, tubeW, r, g, b);
+    paintPattern(t.g, t.x0, t.y0, t.x1, t.y1, tubeW, latest.leds, t.strip);
   }
 
   for (let m = 0; m < MOTOR_COUNT; m++) {
     const motor = motors[m];
     if (!motor) continue;
     motor.arm.rotation = motor.baseAngle + (latest.motors[m] * Math.PI) / 180;
-    paintTube(motor.tube, motor.tubeStart, 0, motor.tubeEnd, 0, motor.tubeW, r, g, b);
+    paintPattern(motor.tube, motor.tubeStart, 0, motor.tubeEnd, 0, motor.tubeW, latest.leds, motor.strip);
   }
 }
 
@@ -288,7 +298,9 @@ app.ticker.add(paint);
 let liveUntil = 0;
 
 function noteLive(frame) {
-  if (!frame || !frame.leds || frame.leds.length < LEDS_PER_STRIP * 3) return;
+  /* Older builds parked arms 2 and 11 and painted a solid color.
+   * Ignore those frames so they cannot cover this show. */
+  if (!frame || frame.v !== 2 || !frame.leds || frame.leds.length < LEDS_PER_STRIP * 3) return;
   liveUntil = performance.now() + 1500;
   statusEl.textContent = 'live';
   statusEl.dataset.live = '1';

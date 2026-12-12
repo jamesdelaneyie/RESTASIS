@@ -1,118 +1,88 @@
 /**
- * In-browser festival show. Same cues as firmware/STAEXE/staexe_choreography.cpp
- * and the same arm timing as sim/motors_sim.cpp, so the page still moves when
- * the frame socket is down (hosted preview).
+ * In-browser STAEXE show. Same motion and pixel pattern as
+ * firmware/STAEXE/staexe_choreography.cpp, so the hosted page still
+ * plays when the frame socket is down or is an older build.
  *
- * One solid color is mirrored across every tube. Motors swing ±30° or ±60°
- * and back. Pairs open in opposite directions, so arms 2 and 6 move on
- * their own instead of staying parked or copying a neighbor.
+ * Arms sweep continuously. Arms 2 and 6 (indexes 1 and 5) use their
+ * own amplitude and phase, so they never sit on a neighbor.
+ * Tubes run a full-brightness rainbow, a comet, then color blocks.
  */
-const BRIGHTNESS = 255;
 const LEDS_PER_STRIP = 70;
 const MOTOR_COUNT = 12;
-const INTERVAL_MS = 10000;
-const RPM = 60;
 
-const PALETTE = [
-  [0, 0, 0],
-  [BRIGHTNESS, BRIGHTNESS, BRIGHTNESS],
-  [BRIGHTNESS, 0, 0],
-  [0, BRIGHTNESS, 0],
-  [0, 0, BRIGHTNESS],
-  [BRIGHTNESS, BRIGHTNESS, 0],
-  [0, BRIGHTNESS, BRIGHTNESS],
-  [BRIGHTNESS, 0, BRIGHTNESS],
-  [BRIGHTNESS, BRIGHTNESS >> 1, 0],
-  [BRIGHTNESS >> 1, 0, BRIGHTNESS],
-  [BRIGHTNESS, BRIGHTNESS >> 1, BRIGHTNESS >> 1],
-];
+/** @type {number[]} degrees */
+const AMP = [58, 80, 52, 64, 60, 84, 55, 70, 48, 66, 74, 62];
+/** @type {number[]} radians */
+const PHASE = [0.0, 2.4, 0.7, 3.1, 1.2, 4.0, 1.8, 4.6, 2.2, 5.2, 2.8, 0.4];
 
-function randInt(maxExclusive) {
-  return Math.floor(Math.random() * maxExclusive);
+function hueToRgb(hue, out, at) {
+  let h = hue % 360;
+  if (h < 0) h += 360;
+  const region = Math.floor(h / 60);
+  const rem = ((h % 60) * 255) / 60;
+  const q = 255 - rem;
+  let r = 0;
+  let g = 0;
+  let b = 0;
+  if (region === 0) { r = 255; g = rem; b = 0; }
+  else if (region === 1) { r = q; g = 255; b = 0; }
+  else if (region === 2) { r = 0; g = 255; b = rem; }
+  else if (region === 3) { r = 0; g = q; b = 255; }
+  else if (region === 4) { r = rem; g = 0; b = 255; }
+  else { r = 255; g = 0; b = q; }
+  out[at] = r & 255;
+  out[at + 1] = g & 255;
+  out[at + 2] = b & 255;
 }
 
-function moveDuration(deltas) {
-  let maxDeg = 0;
-  for (let i = 0; i < MOTOR_COUNT; i++) maxDeg = Math.max(maxDeg, Math.abs(deltas[i]));
-  let ms = (maxDeg / 360) * (60 / RPM) * 1000;
-  if (ms < 800) ms = 800;
-  if (ms > 4000) ms = 4000;
-  return ms;
+function renderLeds(now, leds) {
+  const effect = Math.floor(now / 7000) % 3;
+  for (let i = 0; i < LEDS_PER_STRIP; i++) {
+    if (effect === 0) {
+      hueToRgb(i * (360 / LEDS_PER_STRIP) + now / 6, leds, i * 3);
+    } else if (effect === 1) {
+      const head = Math.floor(now / 18) % LEDS_PER_STRIP;
+      let dist = Math.abs(i - head);
+      if (dist > LEDS_PER_STRIP / 2) dist = LEDS_PER_STRIP - dist;
+      const hue = (now / 10 + i * 4) % 360;
+      if (dist === 0) {
+        leds[i * 3] = 255;
+        leds[i * 3 + 1] = 255;
+        leds[i * 3 + 2] = 255;
+      } else if (dist < 14) {
+        hueToRgb(hue, leds, i * 3);
+        const mix = 1 - dist / 14;
+        leds[i * 3] = Math.min(255, leds[i * 3] + mix * 255);
+        leds[i * 3 + 1] = Math.min(255, leds[i * 3 + 1] + mix * 255);
+        leds[i * 3 + 2] = Math.min(255, leds[i * 3 + 2] + mix * 180);
+      } else {
+        hueToRgb(hue, leds, i * 3);
+      }
+    } else {
+      const block = Math.floor((i + now / 35) / 4) % 6;
+      hueToRgb(block * 60, leds, i * 3);
+    }
+  }
 }
 
 /**
- * @param {(frame: { t: number, leds: Uint8Array, motors: Float32Array }) => void} onFrame
- * @returns {() => void} stop
+ * @param {(frame: { v: number, t: number, leds: Uint8Array, motors: Float32Array }) => void} onFrame
+ * @returns {() => void}
  */
 export function startShow(onFrame) {
   const leds = new Uint8Array(LEDS_PER_STRIP * 3);
   const motors = new Float32Array(MOTOR_COUNT);
-  const moveStartAngles = new Float32Array(MOTOR_COUNT);
-  const moveTarget = new Float32Array(MOTOR_COUNT);
-  let direction = 1;
-  let degrees = 30;
-  let moving = false;
-  let moveStart = 0;
-  let moveDur = 0;
-  let nextCue = 0;
-  let raf = 0;
   const origin = performance.now();
-
-  function fill(r, g, b) {
-    for (let i = 0; i < LEDS_PER_STRIP; i++) {
-      leds[i * 3] = r;
-      leds[i * 3 + 1] = g;
-      leds[i * 3 + 2] = b;
-    }
-  }
-
-  function beginMove(deltas, now) {
-    for (let i = 0; i < MOTOR_COUNT; i++) {
-      moveStartAngles[i] = motors[i];
-      moveTarget[i] = motors[i] + deltas[i];
-    }
-    moveStart = now;
-    moveDur = moveDuration(deltas);
-    moving = true;
-  }
-
-  function cue(now) {
-    const d = direction === 1 ? (degrees = [30, 60][randInt(2)]) : degrees;
-    const sign = direction === 1 ? -1 : 1;
-    beginMove(
-      [
-        sign * d, -sign * d, sign * d, sign * d,
-        -sign * d, sign * d, -sign * d, sign * d,
-        -sign * d, sign * d, sign * d, -sign * d,
-      ],
-      now,
-    );
-    direction = direction === 1 ? 0 : 1;
-    const color = PALETTE[1 + randInt(10)];
-    fill(color[0], color[1], color[2]);
-  }
+  let raf = 0;
 
   function tick() {
     const now = performance.now() - origin;
-    if (now >= nextCue) {
-      cue(now);
-      nextCue += INTERVAL_MS;
-      if (nextCue <= now) nextCue = now + INTERVAL_MS;
+    const wave = now * 0.0012;
+    for (let i = 0; i < MOTOR_COUNT; i++) {
+      motors[i] = AMP[i] * Math.sin(wave + PHASE[i]);
     }
-    if (moving) {
-      const elapsed = now - moveStart;
-      if (elapsed >= moveDur) {
-        motors.set(moveTarget);
-        moving = false;
-      } else {
-        let t = elapsed / moveDur;
-        t = t * t * (3 - 2 * t);
-        for (let i = 0; i < MOTOR_COUNT; i++) {
-          motors[i] = moveStartAngles[i] + (moveTarget[i] - moveStartAngles[i]) * t;
-        }
-      }
-    }
-    onFrame({ t: now, leds, motors });
+    renderLeds(now, leds);
+    onFrame({ v: 2, t: now, leds, motors });
     raf = requestAnimationFrame(tick);
   }
 

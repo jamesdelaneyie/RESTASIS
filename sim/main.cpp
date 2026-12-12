@@ -18,7 +18,7 @@
 
 static void emit_frame(unsigned long t) {
   const uint8_t* rgb = sim_leds_rgb();
-  fputs("{\"t\":", stdout);
+  fputs("{\"v\":2,\"t\":", stdout);
   fprintf(stdout, "%lu,\"leds\":[", t);
   for (int i = 0; i < STAEXE_LEDS_PER_STRIP * 3; i++) {
     if (i) fputc(',', stdout);
