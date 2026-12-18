@@ -10,7 +10,7 @@
  * Strips 0..11 = motor arms (rotate with steppers)
  * Strips 12..17 = perimeter struts (fixed)
  */
-import { Application, Container, Graphics, Text } from '/pixi/pixi.mjs';
+import { Application, Container, Graphics, Text } from '/vendor/pixi.min.mjs';
 import { startShow } from '/show.js';
 
 const LED_STRIPS = 18;
@@ -24,13 +24,35 @@ const statusEl = document.getElementById('status');
 const clockEl = document.getElementById('clock');
 const stageEl = document.getElementById('stage');
 
-const app = new Application();
-await app.init({
-  resizeTo: stageEl,
-  backgroundAlpha: 0,
-  antialias: true,
-  preference: 'webgl',
-});
+/* Leave "connecting…" immediately. The label used to stay there whenever
+ * Pixi never finished loading, which is before the in-page show starts. */
+statusEl.textContent = 'show';
+statusEl.dataset.live = '1';
+
+async function initApp() {
+  const webgl = new Application();
+  try {
+    await webgl.init({
+      resizeTo: stageEl,
+      backgroundAlpha: 0,
+      antialias: true,
+      preference: 'webgl',
+      failIfMajorPerformanceCaveat: false,
+    });
+    return webgl;
+  } catch (_) {
+    const canvas = new Application();
+    await canvas.init({
+      resizeTo: stageEl,
+      backgroundAlpha: 0,
+      antialias: false,
+      preference: 'canvas',
+    });
+    return canvas;
+  }
+}
+
+const app = await initApp();
 stageEl.appendChild(app.canvas);
 
 const root = new Container();
@@ -322,6 +344,10 @@ function connect() {
   } catch (_) {
     return;
   }
+  const giveUp = setTimeout(() => {
+    if (ws.readyState === WebSocket.CONNECTING) ws.close();
+  }, 1500);
+  ws.onopen = () => clearTimeout(giveUp);
   ws.onmessage = (ev) => {
     try {
       noteLive(JSON.parse(ev.data));
@@ -330,7 +356,10 @@ function connect() {
     }
   };
   ws.onerror = () => ws.close();
-  ws.onclose = () => setTimeout(connect, 2000);
+  ws.onclose = () => {
+    clearTimeout(giveUp);
+    setTimeout(connect, 2000);
+  };
 }
 
 async function pollFrame() {
