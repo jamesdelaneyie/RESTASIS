@@ -32,6 +32,10 @@ void motors_rotate(
     float d4, float d5, float d6, float d7,
     float d8, float d9, float d10, float d11);
 
+/* Absolute pose. Sim writes it directly. Arduino steps when the
+ * change is large enough to be worth a blocking rotate. */
+void motors_set_absolute(const float *degrees);
+
 /*
  * Advance simulated / non-blocking motion.
  * On Arduino with blocking rotate(), this may be a no-op.
